@@ -339,4 +339,76 @@ $('#ty').onchange=()=>{if(!cur)setCost()};
 ['le2','lt','lq','la','lz'].forEach(i=>$('#'+i).oninput=drawLog);$('#lp').onclick=printLog;$('#dsub').onclick=depositSubmit;$('#psv').onclick=savePrices;$('#msv').onclick=saveMe;$('#mdel').onclick=delAvatar;$('#emps').onclick=async e=>{const t=e.target.closest('[data-ei]');if(!t)return;const {error}=await sb.from('profiles').update({is_active:t.dataset.on==='1'}).eq('id',t.dataset.ei);if(error)return toast(error.message);toast('تم التحديث');loadEmps()};
 $('#v-wal').addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.ap)reviewDep(t.dataset.ap,true);else if(t.dataset.rj)reviewDep(t.dataset.rj,false);else if(t.dataset.rc){const {data,error}=await sb.storage.from('receipts').createSignedUrl(t.dataset.rc,300);if(error)return toast(error.message);window.open(data.signedUrl,'_blank')}});
 (async()=>{await idbOpen();const {data}=await sb.auth.getSession();if(data?.session?.user){currentUser=data.session.user;try{await afterLogin()}catch(e){$('#le').textContent=e.message;$('#lg').style.display='flex';await sb.auth.signOut()}}else{$('#lg').style.display='flex';sy('غير متصل')}})();
+</script><!-- ===== إضافة الدردشة: الصق هذا الكتلة كاملة قبل </body> مباشرة (بعد سكربت التطبيق الأساسي) ===== -->
+<script>
+(()=>{
+let chReply=null,chOn=false,chFail=false,chMsgs=[],chReads={},chRoom='general',chEmps=[],chCh=null;const chUrl=new Map();
+const st=document.createElement('style');st.textContent=`
+#chList{display:flex;flex-direction:column;max-height:52vh;overflow-y:auto;padding:4px}
+.cb{max-width:82%;padding:6px 10px;border-radius:12px;margin:3px 0;background:var(--bg);border:1px solid var(--bd);word-break:break-word;white-space:pre-wrap;align-self:flex-end}
+.cb.me{align-self:flex-start;background:var(--pr);color:var(--bg);border-color:var(--pr)}
+.cb small{display:block;opacity:.75;font-size:11px}.cb img{max-width:100%;max-height:220px;border-radius:8px;display:block;margin:4px 0}
+.cb .pm{display:block;width:100%;text-align:right;margin:4px 0;padding:6px 8px;border-radius:8px;border:1px dashed currentColor;background:none;color:inherit;font:inherit}
+.cb .x{background:none;border:0;color:inherit;opacity:.6;font-size:12px;padding:0 4px}
+.cb .rq{display:block;width:100%;text-align:right;margin:2px 0 4px;padding:2px 8px;border:0;border-inline-start:3px solid currentColor;background:none;color:inherit;opacity:.8;font:inherit;font-size:12px;cursor:pointer}
+.cb.fl{outline:2px solid var(--wr)}
+#chTabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}#chTabs .b{white-space:nowrap;margin:0}
+#chBar{display:flex;gap:6px;align-items:flex-end;margin-top:8px}#chBar textarea{flex:1;margin:0;resize:none}#chBar .b{margin:0}
+#chPk .it{display:block;width:100%;text-align:right;padding:8px;margin-top:4px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--fg);font:inherit}`;
+document.head.appendChild(st);
+$('#tb button[data-v="more"]').insertAdjacentHTML('beforebegin','<button data-v="chat" id="chNav">💬 الدردشة</button>');
+$('.hb').insertAdjacentHTML('beforeend','<button data-v="chat" id="chHb">💬 الدردشة</button>');
+$('main').insertAdjacentHTML('beforeend',`<section id="v-chat"><div class="cd"><div id="chTabs"></div><div id="chList"></div>
+<div id="chPk" class="cd" style="display:none;margin:8px 0 0"><input id="chPq" placeholder="ابحث بالاسم أو الرقم القومي لمشاركة تصريح"><div id="chPr"></div></div>
+<div id="chRp" style="display:none;margin-top:8px;padding:6px 10px;border:1px solid var(--bd);border-inline-start:3px solid var(--pr);border-radius:8px;background:var(--bg)"><span id="chRt" class="mu"></span> <button class="x" id="chRx" type="button" aria-label="إلغاء الرد" style="background:none;border:0;color:var(--fg)">✕</button></div>
+<div id="chBar"><button class="b s" id="chImg" type="button" aria-label="إرسال صورة">📷</button><button class="b s" id="chPm" type="button" aria-label="مشاركة تصريح">🔗</button><textarea id="chTx" rows="1" placeholder="اكتب رسالة…"></textarea><button class="b" id="chSd" type="button">إرسال</button></div>
+<input type="file" id="chFile" accept="image/*" hidden></div></section>`);
+
+const room=r=>r==='general'?'👥 الفريق':(mgr?(chEmps.find(e=>e.id===r)?.full_name||'موظف'):'🧑‍💼 المدير');
+const myRooms=()=>{if(!mgr)return['general',currentUser.id];const last=r=>chMsgs.filter(m=>m.room===r).reduce((a,m)=>m.created_at>a?m.created_at:a,'');return['general',...chEmps.map(e=>e.id).sort((a,b)=>last(b).localeCompare(last(a)))]};
+const unread=r=>chMsgs.filter(m=>m.room===r&&m.sender_id!==currentUser.id&&(!chReads[r]||new Date(m.created_at)>new Date(chReads[r]))).length;
+const snip=m=>(m.body||(m.image_path?'📷 صورة':'📄 تصريح')).slice(0,50);
+function setRp(m){chReply=m;$('#chRp').style.display=m?'':'none';if(m){$('#chRt').textContent='رد على '+m.sender_name+': '+snip(m);$('#chTx').focus()}}
+const hm=t=>{const d=new Date(t),o={timeZone:'Africa/Cairo'},tm=d.toLocaleTimeString('ar-EG',{...o,hour:'2-digit',minute:'2-digit'});return d.toLocaleDateString('sv-SE',o)===new Date().toLocaleDateString('sv-SE',o)?tm:d.toLocaleDateString('ar-EG',{...o,day:'numeric',month:'short'})+' '+tm};
+async function sign(p){if(chUrl.has(p))return chUrl.get(p);const {data}=await sb.storage.from('chat-files').createSignedUrl(p,3600);const u=data?.signedUrl||'';chUrl.set(p,u);return u}
+function badge(){const n=chOn?myRooms().reduce((a,r)=>a+unread(r),0):0,t='💬 الدردشة'+(n?` (${n})`:'');['#chNav','#chHb'].forEach(s=>$(s).textContent=t)}
+function draw(){
+ if(chFail){$('#chTabs').innerHTML='';$('#chList').innerHTML='<p class="er">الدردشة غير مفعّلة بعد: شغّل ملف chat.sql في Supabase ثم حدّث الصفحة.</p>';return}
+ $('#chTabs').innerHTML=myRooms().map(r=>{const u=unread(r);return`<button class="b ${r===chRoom?'':'s'}" data-r="${esc(r)}">${esc(room(r))}${u?` <span class="bg wr" style="color:inherit">${u}</span>`:''}</button>`}).join('');
+ const L=chMsgs.filter(m=>m.room===chRoom).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+ $('#chList').innerHTML=L.map(m=>{const me=m.sender_id===currentUser.id;return`<div class="cb ${me?'me':''}" data-id="${esc(m.id)}">${me?'':`<small><b>${esc(m.sender_name)}</b></small>`}${m.reply_to?(q=>`<button class="rq" data-q="${esc(m.reply_to)}">${q?esc(q.sender_name)+': '+esc(snip(q)):'رسالة غير متاحة'}</button>`)(chMsgs.find(x=>x.id===m.reply_to)):''}${m.image_path?`<img data-p="${esc(m.image_path)}" alt="">`:''}${m.permit_id?`<button class="pm" data-pm="${esc(m.permit_id)}">📄 ${esc(m.permit_label||'تصريح')}</button>`:''}${m.body?esc(m.body):''}<small>${hm(m.created_at)} <button class="x" data-rp="${esc(m.id)}" aria-label="رد">↩</button>${me||mgr?`<button class="x" data-del="${esc(m.id)}" aria-label="حذف">✕</button>`:''}</small></div>`}).join('')||'<p class="mu">لا توجد رسائل بعد</p>';
+ $$('#chList img[data-p]').forEach(async i=>{i.src=await sign(i.dataset.p)});
+ const l=$('#chList');l.scrollTop=l.scrollHeight;badge()}
+async function mark(r){const last=chMsgs.filter(m=>m.room===r).reduce((a,m)=>m.created_at>a?m.created_at:a,'');if(!last||chReads[r]===last)return;chReads[r]=last;badge();await sb.from('chat_reads').upsert({user_id:currentUser.id,room:r,last_read_at:last})}
+function add(m){if(chMsgs.some(x=>x.id===m.id))return;chMsgs.push(m)}
+async function init(){chOn=true;
+ const [m,r]=await Promise.all([sb.from('chat_messages').select('*').order('created_at',{ascending:false}).limit(400),sb.from('chat_reads').select('room,last_read_at').eq('user_id',currentUser.id)]);
+ if(m.error){console.error(m.error);chOn=false;chFail=true;return}
+ chMsgs=m.data.reverse();(r.data||[]).forEach(x=>chReads[x.room]=x.last_read_at);
+ if(mgr)await loadEmps2();
+ chCh=sb.channel('chat-rt').on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_messages'},p=>{const m=p.new;add(m);const here=view==='chat'&&m.room===chRoom;if(here)mark(chRoom);else if(m.sender_id!==currentUser.id)toast('💬 '+m.sender_name+': '+(m.body||(m.image_path?'📷 صورة':'📄 تصريح')).slice(0,60));if(view==='chat')draw();else badge()})
+  .on('postgres_changes',{event:'DELETE',schema:'public',table:'chat_messages'},p=>{chMsgs=chMsgs.filter(x=>x.id!==p.old.id);if(view==='chat')draw();else badge()}).subscribe();
+ badge()}
+async function loadEmps2(){const {data}=await sb.from('profiles').select('id,full_name,is_active').neq('role','manager').order('full_name');chEmps=(data||[]).filter(e=>e.is_active)}
+function teardown(){if(chCh)sb.removeChannel(chCh);chCh=null;chOn=false;chFail=false;chMsgs=[];chReads={};chEmps=[];chRoom='general';setRp(null);badge()}
+async function open(){if(!chOn&&!chFail)await init();if(mgr)await loadEmps2();if(!myRooms().includes(chRoom))chRoom='general';draw();mark(chRoom)}
+async function send(x={}){const t=$('#chTx').value.trim();if(!t&&!x.image_path&&!x.permit_id)return;
+ const {data,error}=await sb.from('chat_messages').insert({room:chRoom,sender_id:currentUser.id,sender_name:profile.full_name||currentUser.email,body:t||null,...(chReply?{reply_to:chReply.id}:{}),...x}).select().single();
+ if(error)return toast('تعذر الإرسال: '+error.message);$('#chTx').value='';setRp(null);add(data);draw();mark(chRoom)}
+const _show=show;show=function(v){_show(v);if(v==='chat')open()};
+$('#chTabs').onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;chRoom=b.dataset.r;setRp(null);draw();mark(chRoom)};
+$('#chSd').onclick=()=>send();$('#chRx').onclick=()=>setRp(null);
+$('#chTx').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();send()}};
+$('#chImg').onclick=()=>{$('#chFile').value='';$('#chFile').click()};
+$('#chFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const b=$('#chImg');b.disabled=true;try{const p=`${chRoom}/${crypto.randomUUID()}.jpg`,up=await sb.storage.from('chat-files').upload(p,d2b(await sq(f,1200)),{contentType:'image/jpeg'});if(up.error)throw up.error;await send({image_path:p})}catch(x){toast('تعذر رفع الصورة: '+(x.message||''))}finally{b.disabled=false}};
+$('#chPm').onclick=()=>{const p=$('#chPk');p.style.display=p.style.display==='none'?'':'none';$('#chPq').value='';$('#chPr').innerHTML='';$('#chPq').focus()};
+$('#chPq').oninput=()=>{const q=n2e($('#chPq').value.trim());$('#chPr').innerHTML=q.length<2?'':[...recs.values()].filter(r=>[r.n,r.nid].join(' ').includes(q)).slice(0,8).map(r=>`<button class="it" data-pid="${esc(r.id)}">${esc(r.n)}<br><span class="mu">${esc(r.nid)} · ${esc(r.ty)} · ${fd(r.ed)}</span></button>`).join('')};
+$('#chPr').onclick=async e=>{const b=e.target.closest('[data-pid]'),r=b&&recs.get(b.dataset.pid);if(!r)return;$('#chPk').style.display='none';await send({permit_id:r.id,permit_label:r.n+' — '+r.nid})};
+$('#chList').onclick=async e=>{const pm=e.target.closest('[data-pm]'),d=e.target.closest('[data-del]'),rp=e.target.closest('[data-rp]'),q=e.target.closest('[data-q]');
+ if(rp)setRp(chMsgs.find(x=>x.id===rp.dataset.rp)||null);
+ if(q){const el=$(`#chList .cb[data-id="${q.dataset.q}"]`);if(el){el.scrollIntoView({block:'center'});el.classList.add('fl');setTimeout(()=>el.classList.remove('fl'),1500)}else toast('الرسالة الأصلية غير متاحة')}
+ if(pm){const r=recs.get(pm.dataset.pm);if(!r)return toast('التصريح غير موجود أو تم حذفه');$('#q').value=r.nid;show('list')}
+ if(d){const {error}=await sb.from('chat_messages').delete().eq('id',d.dataset.del);if(error)return toast(error.message);chMsgs=chMsgs.filter(x=>x.id!==d.dataset.del);draw()}};
+setInterval(()=>{if(active()&&!chOn&&!chFail)init();else if(!active()&&(chOn||chFail))teardown()},800);
+})();
 </script></body></html>
