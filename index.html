@@ -82,7 +82,8 @@ th,td{border:1px solid var(--bd);padding:6px 8px;text-align:right;vertical-align
 <div class="cd tw"><table><thead><tr><th class="np"><input type="checkbox" id="all" style="width:auto"></th><th>الاسم / الرقم القومي</th><th>النوع</th><th>الفحص</th><th>الانتهاء</th><th class="mg">التكلفة</th><th class="np"></th></tr></thead><tbody id="tbd"></tbody></table></div></section>
 
 <section id="v-form"><div class="cd"><h3 id="ft2" style="margin-top:0">تصريح جديد</h3>
-<div class="g"><label>صورة البطاقة (وجه)<input type="file" accept="image/*" id="if"></label><label>صورة البطاقة (ظهر)<input type="file" accept="image/*" id="ib"></label></div>
+<div class="g"><div><label>صورة البطاقة (وجه)</label><button type="button" class="b" data-pick="if-cam">📷 تصوير بالكاميرا</button><button type="button" class="b s" data-pick="if">🖼 اختيار من الصور</button><input type="file" accept="image/*" id="if" hidden><input type="file" accept="image/*" capture="environment" id="if-cam" hidden></div>
+<div><label>صورة البطاقة (ظهر)</label><button type="button" class="b" data-pick="ib-cam">📷 تصوير بالكاميرا</button><button type="button" class="b s" data-pick="ib">🖼 اختيار من الصور</button><input type="file" accept="image/*" id="ib" hidden><input type="file" accept="image/*" capture="environment" id="ib-cam" hidden></div></div>
 <div class="pv" id="pv"></div>
 <button class="b s" id="ai" type="button">✨ قراءة البيانات من الصورة</button> <span class="mu">راجع البيانات بعد القراءة الآلية</span>
 <div class="g" style="margin-top:8px">
@@ -119,7 +120,13 @@ th,td{border:1px solid var(--bd);padding:6px 8px;text-align:right;vertical-align
 <div class="cd tw"><h3 style="margin-top:0">السجل المالي</h3><table><thead><tr><th>التاريخ</th><th>العملية</th><th>المبلغ</th><th>الرصيد بعدها</th></tr></thead><tbody id="ltb"></tbody></table></div></section>
 <section id="v-log"><div class="cd np"><div class="g"><label>الموظف<input id="le2"></label><label>نوع التصريح<select id="lt"><option value="">الكل</option></select></label><label>اسم / رقم قومي<input id="lq"></label><label>من تاريخ<input type="date" id="la"></label><label>إلى تاريخ<input type="date" id="lz"></label></div><button class="b" id="lp">🖨 طباعة التقرير</button></div>
 <div class="cd" id="lsum"></div><div class="cd tw" id="ltab"></div></section>
-</main><div id="toast"></div>
+</main><div id="cropM" class="np" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:30;flex-direction:column;align-items:center;justify-content:center;padding:10px">
+<p style="color:#fff;margin:4px">اسحب بإصبعك لتحديد جزء البطاقة، ثم اضغط «تطبيق القص»</p>
+<canvas id="cropC" style="max-width:100%;max-height:60vh;touch-action:none;background:#000"></canvas>
+<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;color:#fff;width:100%;max-width:420px"><label style="color:#fff;flex:1;min-width:120px">☀ السطوع<input type="range" id="cBr" min="-60" max="60" value="0"></label><label style="color:#fff;flex:1;min-width:120px">◐ التباين<input type="range" id="cCo" min="-40" max="80" value="0"></label><label style="color:#fff;flex:1;min-width:120px">✦ الحدّة<input type="range" id="cSh" min="0" max="100" value="0"></label></div>
+<div><button class="b" id="cAuto" type="button">✨ تحسين تلقائي</button><button class="b s" id="cBw" type="button" style="color:#fff;border-color:#fff">⚫ أبيض وأسود</button><button class="b s" id="cRst" type="button" style="color:#fff;border-color:#fff">↺ إعادة ضبط</button></div>
+<div><button class="b" id="cropOk" type="button">✔ تطبيق القص</button><button class="b s" id="cropRot" type="button" style="color:#fff;border-color:#fff">⟳ تدوير</button><button class="b d" id="cropNo" type="button">إلغاء</button></div></div>
+<div id="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
 <script>
@@ -192,7 +199,7 @@ recs.forEach(r=>{if([r.n,r.nid].join(' ').includes(q)){if(left(r)>=0&&r.st!==ST[
 o.innerHTML=[...m.values()].slice(0,8).map(r=>{const ok=v.has(r.nid);return`<div class="cd" style="margin-top:8px"><b>${esc(r.n)}</b> <span class="mu">${esc(r.nid)}</span><br><span class="bg ${ok?'ok':'er'}">${ok?'له تصريح سارٍ':'ليس له تصريح ساري'}</span><br>آخر تصريح: ${fd(r.sd)} (ينتهي ${fd(r.ed)}) — ${esc(r.ty)} · ${esc(r.rn)}</div>`}).join('')||'<p class="mu">لا يوجد فرد بهذه البيانات</p>'}
 /* form */
 const opt=(e,a)=>$(e).innerHTML=a.map(x=>`<option>${x}</option>`).join('');
-function pv(){$('#pv').innerHTML=[im.f,im.b].filter(okImg).map(x=>`<img src="${x}" alt="">`).join('')}
+function pv(){$('#pv').innerHTML=[['f',im.f],['b',im.b]].filter(([k,x])=>okImg(x)).map(([k,x])=>`<div style="text-align:center"><img src="${x}" alt=""><br><button type="button" class="b s" data-crop="${k}">✂ قص / تعديل</button><button type="button" class="b d" data-rm="${k}">🗑 حذف</button></div>`).join('')}
 function hint(){const v=nid($('#nid').value),n=n2e($('#nid').value);let t=v?`✔ ${v.x} · ميلاد ${v.b} · ${v.g}`:(n?'⚠ رقم قومي غير صحيح':'');
 const d=[...recs.values()].find(r=>r.nid===n&&r.id!==cur&&left(r)>=0);if(d)t+=` ⚠ لديه تصريح ساري حتى ${fd(d.ed)}`;$('#nh').textContent=t}
 function fill(r,id){cur=id;$('#ft2').textContent=id?'تعديل تصريح':'تصريح جديد';[['n','n'],['nid','nid'],['adr','adr'],['co','co'],['ty','ty'],['rn','rn'],['sec','sec'],['sd','sd'],['dur','dur'],['ed','ed'],['cost','cost'],['st','st'],['nt','nt']].forEach(([a,b])=>$('#'+a).value=r[b]??'');im={f:r.fi||'',b:r.bi||''};pv();hint();pendId=null;if(!id){opKey=crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random();ocrF={f:null,b:null};setCost()}show('form')}
@@ -216,7 +223,38 @@ if(b.dataset.a==='e')fill(r,r.id);if(b.dataset.a==='r'){const st=left(r)>=0?addD
 if(b.dataset.a==='d'){if(b.dataset.c){removeCloud(r.id)}else{b.dataset.c=1;b.textContent='تأكيد الحذف'}}};
 $('#nid').oninput=hint;$('#hq').oninput=hs;$('#sd').onchange=calc;$('#dur').onchange=calc;
 $('#if').onchange=async e=>{if(e.target.files[0]){ocrF.f=e.target.files[0];im.f=await comp(e.target.files[0]);pv()}};$('#ib').onchange=async e=>{if(e.target.files[0]){ocrF.b=e.target.files[0];im.b=await comp(e.target.files[0]);pv()}};
-$('#ai').onclick=ai;$('#sv').onclick=save;$('#cl').onclick=()=>show('home');
+$('#ai').onclick=ai;
+
+/* قص / تدوير / حذف صورة البطاقة */
+let cr={k:null,img:null,rot:0,sel:null,sx:0,sy:0,sc:1};
+cr_fx={br:0,co:0,sh:0,bw:false};
+function cFx(c,g){const f=cr_fx;if(!f.br&&!f.co&&!f.sh&&!f.bw)return;const d=g.getImageData(0,0,c.width,c.height),p=d.data,k=(259*(f.co*2.55+255))/(255*(259-f.co*2.55));
+for(let j=0;j<p.length;j+=4){let r=p[j],gg=p[j+1],b=p[j+2];if(f.bw){r=gg=b=r*.3+gg*.59+b*.11}p[j]=k*(r+f.br*2.55-128)+128;p[j+1]=k*(gg+f.br*2.55-128)+128;p[j+2]=k*(b+f.br*2.55-128)+128}
+if(f.sh){const a=f.sh/100*1.2,w=c.width,o=new Uint8ClampedArray(p);for(let y=1;y<c.height-1;y++)for(let x=1;x<w-1;x++){const i=(y*w+x)*4;for(let q=0;q<3;q++)p[i+q]=o[i+q]*(1+4*a)-a*(o[i-4+q]+o[i+4+q]+o[i-w*4+q]+o[i+w*4+q])}}
+g.putImageData(d,0,0)}
+function cAutoFx(){const c=document.createElement('canvas');c.width=Math.min(300,cr.img.width);c.height=c.width*cr.img.height/cr.img.width;const g=c.getContext('2d');g.drawImage(cr.img,0,0,c.width,c.height);const p=g.getImageData(0,0,c.width,c.height).data,h=new Array(256).fill(0);let n=0;
+for(let j=0;j<p.length;j+=4){h[Math.round(p[j]*.3+p[j+1]*.59+p[j+2]*.11)]++;n++}let lo=0,hi=255,a=0;for(let i=0;i<256;i++){a+=h[i];if(a>n*.02){lo=i;break}}a=0;for(let i=255;i>=0;i--){a+=h[i];if(a>n*.02){hi=i;break}}
+const mid=(lo+hi)/2,rng=Math.max(40,hi-lo);cr_fx={br:Math.round(Math.max(-60,Math.min(60,(128-mid)/2.55))),co:Math.round(Math.max(-40,Math.min(80,(255/rng-1)*60))),sh:40,bw:false};cSync();cDraw()}
+function cSync(){$('#cBr').value=cr_fx.br;$('#cCo').value=cr_fx.co;$('#cSh').value=cr_fx.sh}
+function cDraw(){const c=$('#cropC'),g=c.getContext('2d'),i=cr.img;const sw=cr.rot%2?i.height:i.width,sh=cr.rot%2?i.width:i.height;cr.sc=Math.min(1,Math.min(innerWidth-20,900)/sw);c.width=sw*cr.sc;c.height=sh*cr.sc;
+g.save();g.translate(c.width/2,c.height/2);g.rotate(cr.rot*Math.PI/2);g.drawImage(i,-i.width*cr.sc/2,-i.height*cr.sc/2,i.width*cr.sc,i.height*cr.sc);g.restore();
+cFx(c,g);if(cr.sel){const[x,y,w,h]=cr.sel;g.fillStyle='rgba(0,0,0,.5)';g.fillRect(0,0,c.width,y);g.fillRect(0,y+h,c.width,c.height-y-h);g.fillRect(0,y,x,h);g.fillRect(x+w,y,c.width-x-w,h);g.strokeStyle='#5db4e6';g.lineWidth=2;g.strokeRect(x,y,w,h)}}
+function cPt(e){const c=$('#cropC'),r=c.getBoundingClientRect(),t=e.touches?e.touches[0]:e;return[Math.max(0,Math.min(c.width,(t.clientX-r.left)*c.width/r.width)),Math.max(0,Math.min(c.height,(t.clientY-r.top)*c.height/r.height))]}
+function openCrop(k){const src=k==='f'?im.f:im.b;if(!okImg(src))return;const i=new Image();i.crossOrigin='anonymous';i.onload=()=>{cr={k,img:i,rot:0,sel:null,sx:0,sy:0,sc:1};cr_fx={br:0,co:0,sh:0,bw:false};cSync();$('#cropM').style.display='flex';cDraw()};i.onerror=()=>toast('تعذر فتح الصورة للتعديل');i.src=src}
+(()=>{const c=$('#cropC');let on=false;const st=e=>{e.preventDefault();on=true;[cr.sx,cr.sy]=cPt(e);cr.sel=null},mv=e=>{if(!on)return;e.preventDefault();const[x,y]=cPt(e);cr.sel=[Math.min(x,cr.sx),Math.min(y,cr.sy),Math.abs(x-cr.sx),Math.abs(y-cr.sy)];cDraw()},en=()=>{on=false};
+c.addEventListener('mousedown',st);c.addEventListener('mousemove',mv);addEventListener('mouseup',en);c.addEventListener('touchstart',st,{passive:false});c.addEventListener('touchmove',mv,{passive:false});c.addEventListener('touchend',en)})();
+['cBr','cCo','cSh'].forEach((id,n)=>$('#'+id).oninput=e=>{cr_fx[['br','co','sh'][n]]=+e.target.value;cDraw()});
+$('#cAuto').onclick=cAutoFx;$('#cBw').onclick=()=>{cr_fx.bw=!cr_fx.bw;cDraw()};$('#cRst').onclick=()=>{cr_fx={br:0,co:0,sh:0,bw:false};cSync();cDraw()};
+$('#cropRot').onclick=()=>{cr.rot=(cr.rot+1)%4;cr.sel=null;cDraw()};
+$('#cropNo').onclick=()=>{$('#cropM').style.display='none'};
+$('#cropOk').onclick=async()=>{const c=$('#cropC');let[x,y,w,h]=cr.sel&&cr.sel[2]>20&&cr.sel[3]>20?cr.sel:[0,0,c.width,c.height];const keep=cr.sel;cr.sel=null;cDraw();
+const o=document.createElement('canvas'),k=Math.min(1,1400/w);o.width=w*k;o.height=h*k;o.getContext('2d').drawImage(c,x,y,w,h,0,0,o.width,o.height);cr.sel=keep;
+const blob=await new Promise(r=>o.toBlob(r,'image/jpeg',.9));ocrF[cr.k]=new File([blob],'card.jpg',{type:'image/jpeg'});
+im[cr.k]=await comp(ocrF[cr.k]);$('#cropM').style.display='none';pv()};
+$('#pv').onclick=e=>{const a=e.target.closest('[data-crop]'),d=e.target.closest('[data-rm]');if(a)openCrop(a.dataset.crop);if(d){const k=d.dataset.rm;im[k]='';ocrF[k]=null;if(cur&&recs.has(cur)){const o=recs.get(cur);o[k==='f'?'fi_path':'bi_path']=null}pv();toast('تم حذف الصورة')}};
+$$('[data-pick]').forEach(b=>b.onclick=()=>{const i=$('#'+b.dataset.pick);i.value='';i.click()});
+[['if-cam','f'],['ib-cam','b']].forEach(([id,k])=>$('#'+id).onchange=async e=>{const f=e.target.files[0];if(f){ocrF[k]=f;im[k]=await comp(f);pv()}});
+$('#sv').onclick=save;$('#cl').onclick=()=>show('home');
 $('#printRos').onclick=()=>{rRos();window.print()};$('#xc').onclick=()=>dl('permits.csv',csv(),'text/csv');$('#xj').onclick=()=>dl('permits-backup.json',JSON.stringify([...recs.values()]),'application/json');
 $('#ij').onchange=async e=>{try{const a=JSON.parse(await e.target.files[0].text());a.forEach(r=>{if(r&&r.id&&r.n&&r.nid){r.id=String(r.id).slice(0,40);put(r)}});toast('تم الاستيراد: '+a.length);render()}catch(x){toast('ملف غير صالح')}};
 $('#lb').onclick=login;$('#lpw').onkeydown=e=>{if(e.key==='Enter')login()};$('#togglePassword').onclick=()=>{const p=$('#lpw'),b=$('#togglePassword'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'إخفاء':'عرض';b.setAttribute('aria-label',show?'إخفاء كلمة المرور':'عرض كلمة المرور');b.setAttribute('aria-pressed',String(show));};$('#lo').onclick=()=>sb.auth.signOut();$('#createEmployee').onclick=createEmployee;
